@@ -18,13 +18,13 @@ function readText(name) {
   return readFileSync(path.join(root, name), 'utf8');
 }
 
-test('package.json et le lockfile sont en 1.0.12', () => {
+test('package.json et le lockfile sont en 1.0.13', () => {
   const pkg = readJson('package.json');
   const lock = readJson('package-lock.json');
   assert.equal(pkg.name, 'valeur-intrinseque-mcp');
-  assert.equal(pkg.version, '1.0.12');
-  assert.equal(lock.version, '1.0.12');
-  assert.equal(lock.packages[''].version, '1.0.12');
+  assert.equal(pkg.version, '1.0.13');
+  assert.equal(lock.version, '1.0.13');
+  assert.equal(lock.packages[''].version, '1.0.13');
   assert.ok(pkg.files.includes('LICENSE'));
   assert.ok(pkg.files.includes('statements.js'));
   assert.ok(pkg.files.includes('meter.js'));

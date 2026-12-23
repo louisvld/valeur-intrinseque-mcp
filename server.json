@@ -3,7 +3,7 @@
   "name": "fr.valeur-intrinseque/valeur-intrinseque",
   "title": "Valeur Intrinsèque",
   "description": "DCF intrinsic value and fundamentals for US & European stocks. Free HTTP MCP, no key.",
-  "version": "1.0.12",
+  "version": "1.0.13",
   "websiteUrl": "https://valeur-intrinseque.fr/en/mcp",
   "repository": {
     "url": "https://github.com/louisvld/valeur-intrinseque-mcp",
@@ -14,7 +14,7 @@
       "registryType": "npm",
       "registryBaseUrl": "https://registry.npmjs.org",
       "identifier": "valeur-intrinseque-mcp",
-      "version": "1.0.12",
+      "version": "1.0.13",
       "runtimeHint": "npx",
       "transport": {
         "type": "stdio"
