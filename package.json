@@ -1,6 +1,6 @@
 {
   "name": "valeur-intrinseque-mcp",
-  "version": "1.0.12",
+  "version": "1.0.13",
   "description": "MCP server for intrinsic value (DCF, fundamentals) of US and European stocks. Free remote HTTP endpoint, no API key: https://mcp.valeur-intrinseque.fr/mcp",
   "mcpName": "fr.valeur-intrinseque/valeur-intrinseque",
   "type": "module",
