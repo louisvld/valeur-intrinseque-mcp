@@ -1,0 +1,66 @@
+{
+  "name": "valeur-intrinseque-mcp",
+  "version": "1.0.12",
+  "description": "MCP server for intrinsic value (DCF, fundamentals) of US and European stocks. Free remote HTTP endpoint, no API key: https://mcp.valeur-intrinseque.fr/mcp",
+  "mcpName": "fr.valeur-intrinseque/valeur-intrinseque",
+  "type": "module",
+  "main": "index.js",
+  "bin": {
+    "valeur-intrinseque-mcp": "index.js"
+  },
+  "files": [
+    "index.js",
+    "x402.js",
+    "valuation.js",
+    "publishedValuation.js",
+    "statements.js",
+    "meter.js",
+    "telemetry.js",
+    "toolFacts.js",
+    "symbols.js",
+    "covered-stocks.json",
+    "copy.js",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "start": "node index.js",
+    "start:remote": "node index.js --remote",
+    "test": "node --test package.test.js valuation.test.js publishedValuation.test.js statements.test.js meter.test.js telemetry.test.js toolFacts.test.js symbols.test.js"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.12.1",
+    "zod": "^3.24.0"
+  },
+  "keywords": [
+    "mcp",
+    "mcp-server",
+    "model-context-protocol",
+    "intrinsic-value",
+    "dcf",
+    "fundamental-analysis",
+    "stocks",
+    "stock-analysis",
+    "us-stocks",
+    "european-stocks",
+    "stock-screener",
+    "value-investing",
+    "margin-of-safety",
+    "financial-statements",
+    "screener",
+    "score-vi"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/louisvld/valeur-intrinseque-mcp.git"
+  },
+  "homepage": "https://github.com/louisvld/valeur-intrinseque-mcp",
+  "bugs": {
+    "url": "https://github.com/louisvld/valeur-intrinseque-mcp/issues"
+  },
+  "author": "Louis Vieillard",
+  "license": "MIT",
+  "engines": {
+    "node": ">=18"
+  }
+}

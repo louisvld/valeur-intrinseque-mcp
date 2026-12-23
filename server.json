@@ -1,0 +1,53 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "fr.valeur-intrinseque/valeur-intrinseque",
+  "title": "Valeur Intrinsèque",
+  "description": "DCF intrinsic value and fundamentals for US & European stocks. Free HTTP MCP, no key.",
+  "version": "1.0.12",
+  "websiteUrl": "https://valeur-intrinseque.fr/en/mcp",
+  "repository": {
+    "url": "https://github.com/louisvld/valeur-intrinseque-mcp",
+    "source": "github"
+  },
+  "packages": [
+    {
+      "registryType": "npm",
+      "registryBaseUrl": "https://registry.npmjs.org",
+      "identifier": "valeur-intrinseque-mcp",
+      "version": "1.0.12",
+      "runtimeHint": "npx",
+      "transport": {
+        "type": "stdio"
+      },
+      "environmentVariables": [
+        {
+          "name": "VI_API_URL",
+          "description": "Backend base URL. Defaults to https://valeur-intrinseque.fr.",
+          "default": "https://valeur-intrinseque.fr",
+          "isRequired": false
+        },
+        {
+          "name": "VI_API_KEY",
+          "description": "Optional vi_live_ key. Without it, the free monthly Score VI quota follows the client IP.",
+          "isRequired": false,
+          "isSecret": true
+        }
+      ]
+    }
+  ],
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://mcp.valeur-intrinseque.fr/mcp",
+      "headers": [
+        {
+          "name": "Authorization",
+          "description": "Optional. Bearer vi_live_… so the free monthly Score VI quota is tied to your key instead of your IP. The endpoint works without it.",
+          "isRequired": false,
+          "isSecret": true,
+          "placeholder": "Bearer vi_live_…"
+        }
+      ]
+    }
+  ]
+}
