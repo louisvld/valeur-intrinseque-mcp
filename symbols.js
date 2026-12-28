@@ -270,6 +270,11 @@ export function resolveSymbol(input) {
     return { ok: true, symbol: stock.symbol, name: stock.nameFr || stock.nameEn };
   }
 
+  // ISIN hors table locale : laisser l'API résoudre (même contrat que /api/public/score).
+  if (isIsinFormat(isin)) {
+    return { ok: true, symbol: isin, name: isin };
+  }
+
   if (BY_SYMBOL.has(upper)) {
     const stock = BY_SYMBOL.get(upper);
     return { ok: true, symbol: stock.symbol, name: stock.nameFr || stock.nameEn };
@@ -352,6 +357,22 @@ export function symbolErrorResult(query, suggestions, reason = 'unresolved') {
     isError: true,
     content: [{ type: 'text', text }]
   };
+}
+
+const SECTOR_LABELS = {
+  tech: 'Technology',
+  consumer: 'Consumer',
+  financials: 'Financials',
+  health: 'Healthcare',
+  industrial: 'Industrials',
+  energy: 'Energy',
+  luxury: 'Luxury'
+};
+
+export function coveredSectorLabel(symbol) {
+  const stock = BY_SYMBOL.get(String(symbol || '').toUpperCase());
+  if (!stock?.sector) return '';
+  return SECTOR_LABELS[stock.sector] || stock.sector;
 }
 
 export function coveredStockCount() {

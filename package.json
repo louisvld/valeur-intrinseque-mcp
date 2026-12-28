@@ -1,6 +1,6 @@
 {
   "name": "valeur-intrinseque-mcp",
-  "version": "1.0.13",
+  "version": "1.0.14",
   "description": "MCP server for intrinsic value (DCF, fundamentals) of US and European stocks. Free remote HTTP endpoint, no API key: https://mcp.valeur-intrinseque.fr/mcp",
   "mcpName": "fr.valeur-intrinseque/valeur-intrinseque",
   "type": "module",
@@ -13,12 +13,14 @@
     "x402.js",
     "valuation.js",
     "publishedValuation.js",
+    "interpretation.js",
     "statements.js",
     "meter.js",
     "telemetry.js",
     "toolFacts.js",
     "symbols.js",
     "covered-stocks.json",
+    "screenCache.js",
     "copy.js",
     "README.md",
     "LICENSE"
@@ -26,7 +28,7 @@
   "scripts": {
     "start": "node index.js",
     "start:remote": "node index.js --remote",
-    "test": "node --test package.test.js valuation.test.js publishedValuation.test.js statements.test.js meter.test.js telemetry.test.js toolFacts.test.js symbols.test.js"
+    "test": "node --test package.test.js valuation.test.js publishedValuation.test.js statements.test.js meter.test.js telemetry.test.js toolFacts.test.js symbols.test.js tools.integration.test.js copy.quota.test.js interpretation.test.js screenCache.test.js"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.12.1",

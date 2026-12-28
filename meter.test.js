@@ -13,8 +13,8 @@ test('une clé invalide n’ouvre pas le paywall ni l’outil', () => {
   assert.equal(classifyMeter({ allowed: false, used: 2, limit: 2 }), 'paywall');
   const text = invalidKeyMessage();
   assert.match(text, /Invalid API key/);
-  assert.match(text, /valeur-intrinseque\.fr\/en\/mcp/);
-  assert.match(text, /valeur-intrinseque\.fr\/fr\/mcp/);
+  assert.match(text, /valeur-intrinseque\.fr\/en\/mcp-pro/);
+  assert.equal(text.includes('/fr/mcp-pro'), false);
   assert.equal(/graham/i.test(text), false);
   process.env.VI_LANG = 'fr';
   assert.match(invalidKeyMessage(), /Clé API invalide/);

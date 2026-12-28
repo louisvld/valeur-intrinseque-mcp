@@ -1,11 +1,10 @@
 /**
  * x402 (HTTP 402) — couche de paiement pour agents IA.
  *
- * Le Score VI est le premier score de valeur intrinsèque "payable par une IA" :
- * après le quota gratuit mensuel, un outil facturable renvoie un objet
- * `PaymentRequired` (spec x402 v2). Un agent doté d'un wallet USDC signe le
- * paiement et rejoue l'appel avec l'en-tête `X-PAYMENT` ; on vérifie/règle via
- * un facilitator (Coinbase, Cloudflare Monetization Gateway, ou auto-hébergé).
+ * Après le quota gratuit mensuel, un outil facturable peut renvoyer un objet
+ * `PaymentRequired` (spec x402 v2) uniquement si un wallet et un facilitator
+ * sont configurés. Un agent doté d'un wallet USDC signe alors le paiement
+ * et rejoue l'appel avec l'en-tête `X-PAYMENT`.
  *
  * Tout est piloté par variables d'environnement. Si le wallet ou le facilitator
  * ne sont pas configurés, le serveur fonctionne en mode "meter-only" : quota
@@ -24,7 +23,12 @@ const PRICE_ATOMIC = process.env.X402_PRICE_ATOMIC || '50000';    // 0,05 USDC (
 const MAX_TIMEOUT_SECONDS = parseInt(process.env.X402_MAX_TIMEOUT || '60', 10);
 const FACILITATOR_URL = (process.env.X402_FACILITATOR_URL || '').replace(/\/$/, '');
 const SITE = process.env.MCP_SITE_URL || 'https://valeur-intrinseque.fr';
-const UPGRADE_URL = process.env.MCP_UPGRADE_URL || `${SITE}/fr/mcp-pro`;
+function upgradeUrl() {
+  if (process.env.MCP_UPGRADE_URL) return process.env.MCP_UPGRADE_URL;
+  const lang = String(process.env.VI_LANG || '').toLowerCase().startsWith('fr') ? 'fr' : 'en';
+  return `${SITE}/${lang}/mcp-pro`;
+}
+const UPGRADE_URL = upgradeUrl();
 
 /** Le paiement x402 est-il activable (wallet + facilitator configurés) ? */
 export function x402Enabled() {
