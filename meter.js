@@ -14,9 +14,9 @@ export function classifyMeter(usage) {
 }
 
 export function invalidKeyMessage() {
-  return [t('invalidTitle'), '', t('invalidBody'), t('invalidCta'), '', t('invalidAlt')].join('\n');
+  return [t('invalidTitle'), '', t('invalidBody'), t('invalidCta')].filter(Boolean).join('\n');
 }
 
 export function unverifiedKeyMessage() {
-  return [t('unverifiedTitle'), '', t('unverifiedBody'), '', t('unverifiedAlt')].join('\n');
+  return [t('unverifiedTitle'), '', t('unverifiedBody')].filter(Boolean).join('\n');
 }

@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, existsSync } from 'node:fs';
+import { readFileSync, existsSync, mkdtempSync, copyFileSync, symlinkSync, rmSync } from 'node:fs';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import os from 'node:os';
 import path from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
@@ -18,13 +19,13 @@ function readText(name) {
   return readFileSync(path.join(root, name), 'utf8');
 }
 
-test('package.json et le lockfile sont en 1.0.13', () => {
+test('package.json et le lockfile sont en 1.0.14', () => {
   const pkg = readJson('package.json');
   const lock = readJson('package-lock.json');
   assert.equal(pkg.name, 'valeur-intrinseque-mcp');
-  assert.equal(pkg.version, '1.0.13');
-  assert.equal(lock.version, '1.0.13');
-  assert.equal(lock.packages[''].version, '1.0.13');
+  assert.equal(pkg.version, '1.0.14');
+  assert.equal(lock.version, '1.0.14');
+  assert.equal(lock.packages[''].version, '1.0.14');
   assert.ok(pkg.files.includes('LICENSE'));
   assert.ok(pkg.files.includes('statements.js'));
   assert.ok(pkg.files.includes('meter.js'));
@@ -32,8 +33,10 @@ test('package.json et le lockfile sont en 1.0.13', () => {
   assert.ok(pkg.files.includes('toolFacts.js'));
   assert.ok(pkg.files.includes('symbols.js'));
   assert.ok(pkg.files.includes('covered-stocks.json'));
+  assert.ok(pkg.files.includes('screenCache.js'));
   assert.ok(pkg.files.includes('copy.js'));
   assert.ok(pkg.files.includes('publishedValuation.js'));
+  assert.ok(pkg.files.includes('interpretation.js'));
   assert.ok(pkg.files.includes('valuation.js'));
   assert.match(readText('LICENSE'), /MIT License/);
   assert.match(readText('LICENSE'), /Louis Vieillard/);
@@ -47,6 +50,117 @@ test('package.json et le lockfile sont en 1.0.13', () => {
   assert.match(pkg.description, /European stocks/);
   assert.match(pkg.description, /https:\/\/mcp\.valeur-intrinseque\.fr\/mcp/);
   assert.match(pkg.description, /no API key/i);
+});
+
+function dockerCopyFiles(dockerfile) {
+  const files = new Set();
+  for (const raw of dockerfile.split('\n')) {
+    const line = raw.trim();
+    if (!line.startsWith('COPY ')) continue;
+    const parts = line.slice(5).trim().split(/\s+/);
+    parts.pop();
+    for (const src of parts) {
+      if (!src || src === '.' || src.endsWith('/')) continue;
+      files.add(path.basename(src));
+    }
+  }
+  return files;
+}
+
+function localRuntimeFiles() {
+  const needed = new Set(['index.js', 'package.json']);
+  const queue = ['index.js'];
+  const seen = new Set();
+  while (queue.length) {
+    const file = queue.pop();
+    if (seen.has(file)) continue;
+    seen.add(file);
+    const src = readText(file);
+    for (const match of src.matchAll(/\bfrom\s+['"](\.\/[^'"]+)['"]/g)) {
+      const dep = match[1].slice(2);
+      needed.add(dep);
+      if (dep.endsWith('.js')) queue.push(dep);
+    }
+    for (const match of src.matchAll(/\bimport\s+['"](\.\/[^'"]+)['"]/g)) {
+      const dep = match[1].slice(2);
+      needed.add(dep);
+      if (dep.endsWith('.js')) queue.push(dep);
+    }
+    for (const match of src.matchAll(/new URL\(\s*['"](\.\/[^'"]+)['"]/g)) {
+      needed.add(match[1].slice(2));
+    }
+  }
+  return needed;
+}
+
+test('chaque fichier local du serveur MCP figure dans le COPY Dockerfile et dans files', () => {
+  const pkg = readJson('package.json');
+  const copied = dockerCopyFiles(readText('Dockerfile'));
+  const needed = localRuntimeFiles();
+  assert.ok(needed.has('interpretation.js'), 'le graphe runtime doit inclure interpretation.js');
+  assert.ok(needed.has('covered-stocks.json'), 'le graphe runtime doit inclure covered-stocks.json');
+  for (const file of needed) {
+    assert.equal(existsSync(path.join(root, file)), true, `${file} manquant sur le disque`);
+    assert.equal(copied.has(file), true, `${file} absent du COPY du Dockerfile`);
+    if (file === 'package.json' || file === 'package-lock.json') continue;
+    assert.equal(pkg.files.includes(file), true, `${file} absent de package.json files`);
+  }
+});
+
+test('le serveur distant démarre avec uniquement les fichiers copiés par le Dockerfile', async () => {
+  const copied = [...dockerCopyFiles(readText('Dockerfile'))];
+  const tmp = mkdtempSync(path.join(os.tmpdir(), 'mcp-docker-layout-'));
+  const port = 19000 + Math.floor(Math.random() * 10000);
+  let child = null;
+  try {
+    for (const file of copied) {
+      copyFileSync(path.join(root, file), path.join(tmp, file));
+    }
+    symlinkSync(path.join(root, 'node_modules'), path.join(tmp, 'node_modules'), 'junction');
+    child = spawn(process.execPath, ['index.js', '--remote'], {
+      cwd: tmp,
+      env: {
+        ...process.env,
+        MCP_PORT: String(port),
+        VI_API_URL: 'http://127.0.0.1:9'
+      },
+      stdio: ['ignore', 'pipe', 'pipe']
+    });
+    let stderr = '';
+    child.stderr.on('data', (chunk) => {
+      stderr += chunk.toString();
+    });
+    let body = null;
+    for (let i = 0; i < 50; i++) {
+      try {
+        const res = await fetch(`http://127.0.0.1:${port}/health`);
+        if (res.ok) {
+          body = await res.json();
+          break;
+        }
+      } catch {
+        // le serveur démarre encore
+      }
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    assert.ok(body, `health n'a pas répondu avec le layout Dockerfile\n${stderr}`);
+    assert.equal(body.status, 'ok');
+  } finally {
+    if (child) {
+      child.kill('SIGTERM');
+      await new Promise((resolve) => {
+        const timer = setTimeout(() => {
+          child.kill('SIGKILL');
+          resolve();
+        }, 2000);
+        child.on('exit', () => {
+          clearTimeout(timer);
+          resolve();
+        });
+      });
+    }
+    rmSync(tmp, { recursive: true, force: true });
+  }
 });
 
 test('LICENSE et .gitignore permettent un export GitHub autonome', () => {

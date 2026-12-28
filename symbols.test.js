@@ -6,7 +6,8 @@ import {
   isMissingPrice,
   symbolErrorResult,
   coveredStockCount,
-  rankCoveredStocks
+  rankCoveredStocks,
+  coveredSectorLabel
 } from './symbols.js';
 
 test('LVMH se résout en MC.PA', () => {
@@ -74,4 +75,25 @@ test('FR0000120321 se résout en OR.PA', () => {
   const resolved = resolveSymbol('FR0000120321');
   assert.equal(resolved.ok, true);
   assert.equal(resolved.symbol, 'OR.PA');
+});
+
+test('AZN.L et AstraZeneca se résolvent en AZN.L', () => {
+  assert.equal(resolveSymbol('AZN.L').symbol, 'AZN.L');
+  assert.equal(resolveSymbol('azn.l').symbol, 'AZN.L');
+  assert.equal(resolveSymbol('AstraZeneca').symbol, 'AZN.L');
+  assert.equal(resolveSymbol('GB0009895292').symbol, 'AZN.L');
+});
+
+test('NVDA a un secteur couvert pour le screener', () => {
+  assert.equal(coveredSectorLabel('NVDA'), 'Technology');
+  assert.equal(coveredSectorLabel('AZN.L'), 'Healthcare');
+});
+
+test('un ISIN hors table locale est transmis à l’API', () => {
+  const resolved = resolveSymbol('US0378331005');
+  assert.equal(resolved.ok, true);
+  assert.equal(resolved.symbol, 'AAPL');
+  const passthrough = resolveSymbol('JP3633400001');
+  assert.equal(passthrough.ok, true);
+  assert.equal(passthrough.symbol, 'JP3633400001');
 });

@@ -81,10 +81,10 @@ All ten tools are read-only (`readOnlyHint: true`). Billable Score VI tools: `an
 | `analyze_stock` | Full Score VI snapshot, published intrinsic value, margin of safety, and key ratios |
 | `get_intrinsic_value` | Published Score VI, intrinsic value, margin of safety, price, P/E and interpretation |
 | `compare_stocks` | Side-by-side Score VI for 2–8 tickers |
-| `screen_stocks` | Highest Score VI names with published intrinsic value and margin of safety when available |
+| `screen_stocks` | Highest Score VI names, with optional filters (region, sector, min Score VI, min margin of safety) |
 | `get_financial_statements` | Income, balance sheet or cash-flow history |
 | `get_valuation_metrics` | Published valuation multiples (P/E, P/S, …) |
-| `get_stock_price` | Latest price and currency |
+| `get_stock_price` | Latest price and currency for a ticker, ISIN, or company name |
 | `get_price_history` | Price change, high/low and recent points |
 | `get_moat_score` | Competitive-advantage score (1–5) |
 | `get_management_score` | Management score (1–5) |

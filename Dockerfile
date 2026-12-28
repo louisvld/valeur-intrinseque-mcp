@@ -5,7 +5,7 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev
 
-COPY index.js x402.js valuation.js publishedValuation.js statements.js meter.js copy.js telemetry.js toolFacts.js symbols.js covered-stocks.json ./
+COPY index.js x402.js valuation.js publishedValuation.js interpretation.js statements.js meter.js copy.js telemetry.js toolFacts.js symbols.js covered-stocks.json screenCache.js ./
 
 EXPOSE 3013
 

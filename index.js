@@ -38,12 +38,15 @@ import {
   resolveSymbols,
   symbolErrorResult,
   isMissingPrice,
-  rankCoveredStocks
+  rankCoveredStocks,
+  coveredSectorLabel
 } from './symbols.js';
 import {
   formatPublishedValuationLines,
   screenerValuationCells
 } from './publishedValuation.js';
+import { alignInterpretation } from './interpretation.js';
+import { screenStocksCacheKey, getScreenCache, setScreenCache } from './screenCache.js';
 
 // ---------------------------------------------------------------------------
 // Config
@@ -121,7 +124,11 @@ async function api(path, { acceptStatus = null } = {}) {
   const timer = setTimeout(() => controller.abort(), 130000);
   try {
     const res = await fetch(url, {
-      headers: { 'Accept': 'application/json', 'User-Agent': `valeur-intrinseque-mcp/${SERVER_VERSION}` },
+      headers: {
+        'Accept': 'application/json',
+        'Accept-Language': currentLang(),
+        'User-Agent': `valeur-intrinseque-mcp/${SERVER_VERSION}`
+      },
       signal: controller.signal
     });
     noteHttpStatus(res.status);
@@ -201,7 +208,9 @@ function paywallResult(tool, symbol, limit) {
     lines.push(JSON.stringify(pr, null, 2));
     lines.push('```');
   } else {
-    lines.push(t('paywallMore', { url: x402Config.UPGRADE_URL }));
+    const lang = currentLang() === 'fr' ? 'fr' : 'en';
+    const url = process.env.MCP_UPGRADE_URL || `${(process.env.MCP_SITE_URL || 'https://valeur-intrinseque.fr').replace(/\/$/, '')}/${lang}/mcp-pro`;
+    lines.push(t('paywallMore', { url }));
   }
   return {
     isError: true,
@@ -421,7 +430,7 @@ server.registerTool(
 Returns the company profile, published intrinsic value (with currency), current price and margin of safety (%), the Score VI out of 100 with each scored criterion, and key ratios (EPS, P/E, ROE, debt/equity, dividend yield, current ratio, book value per share, P/B).
 Intrinsic value and margin of safety come from the published Score VI cache only (never invented). If missing: "not available yet" plus the stock page link.
 Counts toward the monthly Score VI quota.`,
-    inputSchema: { symbol: z.string().describe('Stock ticker or company name (e.g. AAPL, LVMH, MC.PA)') },
+    inputSchema: { symbol: z.string().describe('Stock ticker, ISIN, or company name (e.g. AAPL, AZN.L, FR0000120321, LVMH, MC.PA)') },
     annotations: READ_OPEN
   },
   withQuota('analyze_stock', async ({ symbol }) => {
@@ -430,7 +439,7 @@ Counts toward the monthly Score VI quota.`,
     const ticker = resolved.symbol;
     const [d, pub] = await Promise.all([
       api(`/api/graham/${encodeURIComponent(ticker)}`),
-      api(`/api/public/score/${encodeURIComponent(ticker)}`, { acceptStatus: [404] })
+      api(`/api/public/score/${encodeURIComponent(ticker)}?lang=${currentLang()}`, { acceptStatus: [404] })
     ]);
     noteScore(d?.scoreResult?.score ?? pub?.score ?? null);
 
@@ -483,14 +492,14 @@ Returns the score out of 100, a short interpretation, published intrinsic value 
 Intrinsic value and margin of safety come from the published cache only (never invented). If missing: "not available yet" plus the stock page link.
 Does not list the ten criteria. Use analyze_stock for the criteria.
 Counts toward the monthly Score VI quota.`,
-    inputSchema: { symbol: z.string().describe('Stock ticker or company name (e.g. AAPL, LVMH, MC.PA)') },
+    inputSchema: { symbol: z.string().describe('Stock ticker, ISIN, or company name (e.g. AAPL, AZN.L, FR0000120321, LVMH, MC.PA)') },
     annotations: READ_OPEN
   },
   withQuota('get_intrinsic_value', async ({ symbol }) => {
     const resolved = requireResolvedSymbol(symbol);
     if (resolved.error) return resolved.error;
     const ticker = resolved.symbol;
-    const d = await api(`/api/public/score/${encodeURIComponent(ticker)}`, { acceptStatus: [404] });
+    const d = await api(`/api/public/score/${encodeURIComponent(ticker)}?lang=${currentLang()}`, { acceptStatus: [404] });
     noteScore(d?.score ?? null);
     const lines = [];
     lines.push(`# ${d.companyName || ticker} (${d.symbol || ticker})`);
@@ -500,7 +509,8 @@ Counts toward the monthly Score VI quota.`,
       return { content: [{ type: 'text', text: lines.filter(Boolean).join('\n') }] };
     }
     lines.push(`**${t('scoreLabel')} :** ${d.score}/100`);
-    if (d.interpretation) lines.push(d.interpretation);
+    const interpretation = alignInterpretation(d.score, d.marginOfSafety, d.interpretation, currentLang());
+    if (interpretation) lines.push(interpretation);
     const calculatedOn = d.calculatedOn || d.asOf;
     if (calculatedOn) lines.push(`**${t('calculatedOn')} :** ${calculatedOn}`);
     if (d.priceAsOf) lines.push(`**${t('priceDate')} :** ${d.priceAsOf}`);
@@ -531,7 +541,7 @@ server.registerTool(
     description: `Last five reported years of one financial statement: income, balance, or cashflow.
 Not counted in the Score VI quota.`,
     inputSchema: {
-      symbol: z.string().describe('Stock ticker or company name (e.g. AAPL, LVMH)'),
+      symbol: z.string().describe('Stock ticker, ISIN, or company name (e.g. AAPL, AZN.L, FR0000120321, LVMH)'),
       statement: z.enum(['income', 'balance', 'cashflow']).describe(
         'Statement type: income (income statement), balance (balance sheet), or cashflow (cash flow statement)'
       )
@@ -555,7 +565,7 @@ server.registerTool(
     title: 'Get Valuation Metrics',
     description: `Year-end valuation multiples for one ticker. Shows every series the API actually has (P/E, P/S, P/FCF, P/OCF, and P/B, PEG, dividend yield, EV/EBITDA when the source publishes them).
 Not counted in the Score VI quota.`,
-    inputSchema: { symbol: z.string().describe('Stock ticker or company name (e.g. AAPL, LVMH)') },
+    inputSchema: { symbol: z.string().describe('Stock ticker, ISIN, or company name (e.g. AAPL, AZN.L, FR0000120321, LVMH)') },
     annotations: READ_OPEN
   },
   tracked('get_valuation_metrics', async ({ symbol }) => {
@@ -578,8 +588,8 @@ server.registerTool(
   'get_stock_price',
   {
     title: 'Get Stock Price',
-    description: `Latest price and currency for one ticker or company name. Resolves names such as LVMH to MC.PA. Returns an MCP error with suggestions when the symbol is unknown or the price is missing/zero. Not counted in the Score VI quota.`,
-    inputSchema: { symbol: z.string().describe('Stock ticker or company name (e.g. AAPL, LVMH, MC.PA)') },
+    description: `Latest price and currency for one ticker, ISIN, or company name. Resolves European listings such as AZN.L (London prices in GBp) and names such as LVMH to MC.PA. Also accepts ISINs such as FR0000120321 or GB0009895292. Returns an MCP error with suggestions when the symbol is unknown or the price is missing/zero. Not counted in the Score VI quota.`,
+    inputSchema: { symbol: z.string().describe('Stock ticker, ISIN, or company name (e.g. AAPL, AZN.L, FR0000120321, LVMH, MC.PA)') },
     annotations: READ_OPEN
   },
   tracked('get_stock_price', async ({ symbol }) => {
@@ -587,10 +597,24 @@ server.registerTool(
     if (resolved.error) return resolved.error;
     const ticker = resolved.symbol;
     const d = await api(`/api/graham/yahoo-quote/${encodeURIComponent(ticker)}`);
-    if (isMissingPrice(d?.price)) {
+    let price = d?.price;
+    let currency = d?.currency;
+    let quotedSymbol = d?.symbol || ticker;
+    if (isMissingPrice(price)) {
+      const pub = await api(`/api/public/score/${encodeURIComponent(ticker)}?lang=${currentLang()}`, { acceptStatus: [404] }).catch(() => null);
+      if (!isMissingPrice(pub?.currentPrice)) {
+        price = pub.currentPrice;
+        currency = pub.currency || currency;
+        quotedSymbol = pub.symbol || quotedSymbol;
+      }
+    }
+    if (isMissingPrice(price)) {
       return symbolErrorResult(symbol, rankCoveredStocks(symbol), 'price');
     }
-    const text = `**${d.symbol || ticker}** : ${fmtPrice(d.price)} ${d.currency || 'USD'}`;
+    if (!currency) {
+      currency = /\.L$/i.test(quotedSymbol) ? 'GBp' : (/\.(PA|AS|BR|DE|MI|MC)$/i.test(quotedSymbol) ? 'EUR' : 'USD');
+    }
+    const text = `**${quotedSymbol}** : ${fmtPrice(price)} ${currency}`;
     return { content: [{ type: 'text', text }] };
   })
 );
@@ -604,7 +628,7 @@ server.registerTool(
     description: `Price-history summary for one ticker: first and last price, change, high, low, and the last 10 points.
 Not counted in the Score VI quota.`,
     inputSchema: {
-      symbol: z.string().describe('Stock ticker or company name (e.g. AAPL, LVMH)'),
+      symbol: z.string().describe('Stock ticker, ISIN, or company name (e.g. AAPL, AZN.L, FR0000120321, LVMH)'),
       range: z.enum(['1mo', '3mo', '6mo', '1y', '2y', '5y']).default('1y').describe('History window (default: 1y)'),
       interval: z.enum(['1d', '1wk', '1mo']).default('1d').describe('Bar interval (default: 1d)')
     },
@@ -654,7 +678,7 @@ server.registerTool(
     title: 'Get Moat Score',
     description: `Cached competitive-advantage (moat) score from 1 to 5 for one ticker.
 Not counted in the Score VI quota.`,
-    inputSchema: { symbol: z.string().describe('Stock ticker or company name (e.g. AAPL, LVMH)') },
+    inputSchema: { symbol: z.string().describe('Stock ticker, ISIN, or company name (e.g. AAPL, AZN.L, FR0000120321, LVMH)') },
     annotations: READ_OPEN
   },
   tracked('get_moat_score', async ({ symbol }) => {
@@ -680,7 +704,7 @@ server.registerTool(
     title: 'Get Management Score',
     description: `Cached management-quality score from 1 to 5 (track record, capital allocation, communication, shareholder alignment).
 Not counted in the Score VI quota.`,
-    inputSchema: { symbol: z.string().describe('Stock ticker or company name (e.g. AAPL, LVMH)') },
+    inputSchema: { symbol: z.string().describe('Stock ticker, ISIN, or company name (e.g. AAPL, AZN.L, FR0000120321, LVMH)') },
     annotations: READ_OPEN
   },
   tracked('get_management_score', async ({ symbol }) => {
@@ -705,53 +729,98 @@ server.registerTool(
   {
     title: 'Screen Stocks',
     description: `Recently analyzed stocks ranked by Score VI, highest first (public free tier: max 10 results).
-Returns ticker, name, score, current price, published intrinsic value (with currency) and margin of safety (%) when available in the Score VI cache.
-Does not filter by country, region or sector. Does not invent intrinsic values.
-Not counted in the Score VI quota. Full screener (more than 10 rows + filters) requires a Pro or Premium site subscription.`,
+Returns ticker, name, score, current price, published intrinsic value (with currency), margin of safety (%) and sector when available.
+Optional filters: region (US, EU, ASIA, CA), sector (e.g. Technology, Healthcare), minScore (Score VI minimum), minMargin (minimum margin of safety in %).
+Deduplicates the same company listed twice (local share and ADR). Does not invent intrinsic values.
+Not counted in the Score VI quota. More than 10 rows requires a Pro or Premium site subscription.`,
     inputSchema: {
-      limit: z.number().min(1).max(10).default(10).describe('Number of results (default: 10, max: 10 — free public limit)')
+      limit: z.number().min(1).max(10).default(10).describe('Number of results (default: 10, max: 10 — free public limit)'),
+      region: z.string().optional().describe('Market / region filter: US, EU, ASIA or CA'),
+      sector: z.string().optional().describe('Sector filter, e.g. Technology, Healthcare, Financials'),
+      minScore: z.number().optional().describe('Minimum Score VI (0-100)'),
+      minMargin: z.number().optional().describe('Minimum margin of safety in percent, e.g. 10 for +10%')
     },
     annotations: READ_OPEN
   },
-  tracked('screen_stocks', async ({ limit }) => {
+  tracked('screen_stocks', async ({ limit, region, sector, minScore, minMargin }) => {
+    const cacheKey = screenStocksCacheKey({ limit, region, sector, minScore, minMargin }, currentLang());
+    const cached = getScreenCache(cacheKey);
+    if (cached) return cached;
+
     const capped = Math.min(Math.max(1, Number(limit) || 10), 10);
-    const d = await api(`/api/graham/screener/results?limit=${capped}`);
+    const params = new URLSearchParams({ limit: String(capped) });
+    if (region) params.set('region', String(region));
+    if (sector) params.set('sector', String(sector));
+    if (minScore != null && minScore !== '') params.set('minScore', String(minScore));
+    if (minMargin != null && minMargin !== '') params.set('minMargin', String(minMargin));
+    const d = await api(`/api/graham/screener/results?${params.toString()}`);
     const results = d.results || [];
 
     if (!results.length) {
-      return { content: [{ type: 'text', text: t('screenerEmpty') }] };
+      const empty = { content: [{ type: 'text', text: t('screenerEmpty') }] };
+      setScreenCache(cacheKey, empty);
+      return empty;
     }
 
-    // Exclure les titres « non calculable » (ADR devise incohérente) du classement.
-    const ranked = results.filter((r) => r && r.valuationStatus !== 'non_computable' && r.score != null);
-    const slice = ranked.slice(0, capped);
+    const regionWanted = String(region || '').trim().toUpperCase();
+    const regionNorm = regionWanted === 'EUROPE' || regionWanted === 'EU' ? 'EU'
+      : regionWanted === 'USA' || regionWanted === 'US' ? 'US'
+      : regionWanted === 'ASIA' || regionWanted === 'ASIE' ? 'ASIA'
+      : regionWanted === 'CANADA' || regionWanted === 'CA' ? 'CA'
+      : regionWanted;
+    const seenCompanies = new Set();
+    const ranked = [];
+    for (const row of results) {
+      if (!row || row.valuationStatus === 'non_computable' || row.score == null) continue;
+      if (regionNorm && regionNorm !== 'ALL' && String(row.region || '').toUpperCase() !== regionNorm) continue;
+      if (minScore != null && minScore !== '' && !(Number(row.score) >= Number(minScore))) continue;
+      const sectorLabel = row.sector || coveredSectorLabel(row.symbol);
+      if (sector && sectorLabel && !String(sectorLabel).toLowerCase().includes(String(sector).toLowerCase())
+        && !String(sector).toLowerCase().includes(String(sectorLabel).toLowerCase())) continue;
+      if (sector && !sectorLabel) continue;
+      const key = String(row.isin || row.name || row.symbol || '')
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, ' ')
+        .trim();
+      if (key && seenCompanies.has(key)) continue;
+      if (key) seenCompanies.add(key);
+      ranked.push({ ...row, sector: sectorLabel || row.sector || '' });
+    }
+    const slice = ranked.slice(0, Math.max(capped * 2, capped));
     const pubs = await Promise.all(
       slice.map((r) => {
         const sym = r.symbol || '';
         if (!sym) return Promise.resolve(null);
-        return api(`/api/public/score/${encodeURIComponent(sym)}`, { acceptStatus: [404] }).catch(() => null);
+        return api(`/api/public/score/${encodeURIComponent(sym)}?lang=${currentLang()}`, { acceptStatus: [404] }).catch(() => null);
       })
     );
 
     const kept = [];
-    for (let i = 0; i < slice.length; i++) {
+    for (let i = 0; i < slice.length && kept.length < capped; i++) {
       const cells = screenerValuationCells(pubs[i], {
         symbol: slice[i].symbol || '',
         lang: currentLang()
       });
       if (cells.excludeFromRanking) continue;
-      kept.push({ row: slice[i], cells });
+      if (minMargin != null && minMargin !== '') {
+        const margin = Number(pubs[i]?.marginOfSafety ?? slice[i].marginOfSafety);
+        if (!Number.isFinite(margin) || margin < Number(minMargin)) continue;
+      }
+      kept.push({ row: slice[i], cells, pub: pubs[i] });
     }
 
     if (!kept.length) {
-      return { content: [{ type: 'text', text: t('screenerEmpty') }] };
+      const empty = { content: [{ type: 'text', text: t('screenerEmpty') }] };
+      setScreenCache(cacheKey, empty);
+      return empty;
     }
 
     const sections = [`# ${t('screenerTitle', { count: kept.length })}`];
     const headers = [t('colTicker'), t('colName'), t('colScore'), t('price'), t('colIv'), t('colMargin'), t('sector')];
     let anyMissing = false;
-    const rows = kept.map(({ row: r, cells }) => {
+    const rows = kept.map(({ row: r, cells, pub }) => {
       if (cells.missing) anyMissing = true;
+      const sectorLabel = r.sector || pub?.sector || coveredSectorLabel(r.symbol) || '';
       return [
         r.symbol || '?',
         (r.companyName || r.name || '').slice(0, 25),
@@ -759,13 +828,15 @@ Not counted in the Score VI quota. Full screener (more than 10 rows + filters) r
         cells.price,
         cells.iv,
         cells.margin,
-        (r.sector || '').slice(0, 15)
+        sectorLabel ? String(sectorLabel).slice(0, 18) : '—'
       ];
     });
 
     sections.push(mdTable(headers, rows));
     if (anyMissing) sections.push('', t('screenerIvNote'));
-    return { content: [{ type: 'text', text: sections.join('\n') }] };
+    const payload = { content: [{ type: 'text', text: sections.join('\n') }] };
+    setScreenCache(cacheKey, payload);
+    return payload;
   })
 );
 
@@ -779,7 +850,7 @@ server.registerTool(
 Reads the public cache and does not list the ten criteria.
 Counts toward the monthly Score VI quota.`,
     inputSchema: {
-      symbols: z.array(z.string()).min(2).max(8).describe('Tickers or company names to compare (2-8, e.g. ["AAPL","LVMH","MSFT"])')
+      symbols: z.array(z.string()).min(2).max(8).describe('Tickers, ISINs or company names to compare (2-8, e.g. ["AAPL","LVMH","FR0000120321"])')
     },
     annotations: READ_OPEN
   },
@@ -789,7 +860,7 @@ Counts toward the monthly Score VI quota.`,
     const tickers = batch.symbols;
     noteTickers(tickers);
     const results = await Promise.allSettled(
-      tickers.map(s => api(`/api/public/score/${encodeURIComponent(s)}`, { acceptStatus: [404] }))
+      tickers.map(s => api(`/api/public/score/${encodeURIComponent(s)}?lang=${currentLang()}`, { acceptStatus: [404] }))
     );
 
     const sections = [`# ${t('compareTitle', { tickers: tickers.join(' vs ') })}`];
@@ -826,7 +897,7 @@ Counts toward the monthly Score VI quota.`,
       title: 'Analyze a stock',
       description: 'Walk through the Score VI for one ticker: profile, score, criteria, and key ratios.',
       argsSchema: {
-        symbol: z.string().describe('Stock ticker or company name (e.g. AAPL, LVMH, MC.PA)')
+        symbol: z.string().describe('Stock ticker, ISIN, or company name (e.g. AAPL, AZN.L, FR0000120321, LVMH, MC.PA)')
       }
     },
     ({ symbol }) => ({
